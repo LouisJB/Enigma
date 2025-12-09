@@ -69,6 +69,7 @@ object Enigma {
       val n = toNum(k)
       val c = fromNum(cwSet.enc(n))
       println(GREEN + k.toChar + s" ($k, $n)" + WHITE + " -> " + RED + c.toChar + s" ($c)" + WHITE)
+      cwSet.showWheels()
       print("$> ")
     }
   }
@@ -115,30 +116,38 @@ case class CipherWheels(cws: Seq[CipherWheelAndPos], ukm: CipherWheel) {
   import Enigma._
   import Utils._
   import AnsiUtils._
-  private var curCws = cws
+  private var curCws = scala.collection.mutable.Seq() ++ cws
 
   println("Cipher wheels set with :")
   println(cws.zipWithIndex.map((cw, idx) => s"idx: $idx, $cw").mkString("\n"))
   def enc(p: Int): Int = {
+    // forward pass
     val f = curCws.foldLeft(p){ (c, cwp) => 
-      //println(cwp.toString + ", " + c) 
       cwp.fwd(c)
     }
-    debug("f: " + f)
-    val r = ukm.fwd(f)
-    println(s"UKW reflector: input: $f, output: $r")
+    val r = ukm.fwd(f) // reflector (UKM)
+    debug(s"UKW reflector: input: $f, output: $r")
+    // backward pass
     val b = curCws.foldRight(r){ (cwp, c) => 
       cwp.bck(c)
     }
-    debug(s"in $p out $b")
     inc()
-    println(PURPLE + curCws.zipWithIndex.map((cw, i) => s"$i: $cw").mkString("\n") + WHITE)
     b
   }
 
   def inc() = {
-    curCws = cws.updated(cws.length-1, curCws(cws.length-1).inc)
+    curCws.zipWithIndex.foldRight(true)((cwIdx, r) => {
+      if (r) {
+        val lp = cwIdx._1.pos
+        val np = cwIdx._1.inc
+        curCws(cwIdx._2) = np
+        lp - np.pos > 0
+      }
+      else false
+    })
   }
+  def showWheels() =
+    println(PURPLE + curCws.zipWithIndex.map((cw, i) => s"$i: $cw").mkString("\n") + WHITE)
 }
 
 case class CipherWheelAndPos(cw: CipherWheel, pos: Int) {
@@ -150,15 +159,11 @@ case class CipherWheelAndPos(cw: CipherWheel, pos: Int) {
   def inc: CipherWheelAndPos =
     this.copy(cw, (pos + 1) % wheelSize)
   
-  def fwd(p: Int) = {
-    //debug("fwd: " + this)
+  def fwd(p: Int) =
     mod(cw.fwd(mod(p+pos, wheelSize)) - pos, wheelSize)
-  }
 
-  def bck(p: Int) = {
-    //debug("bck: " + this)
-    mod(cw.bck(mod(p-pos, wheelSize)) + pos, wheelSize)
-  }
+  def bck(p: Int) =
+    mod(cw.bck(mod(p+pos, wheelSize)) - pos, wheelSize)
 
   override def toString() = {
     val name = cw.getClass.getName
@@ -201,9 +206,9 @@ trait CipherWheelRing extends CipherWheel {
   }
 
   def bck(p: Int) = {
-    debug("bck: " + p)
-    val n = lookup.indexOf(fromNum(p))
-    debug("n: " + n)
+    val c = fromNum(p)
+    val n = lookup.indexOf(c)
+    debug(s"bck: p: $p, c: ${c.toChar}, n: $n")
     n
   }
 }
