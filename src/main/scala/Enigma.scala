@@ -28,6 +28,7 @@ object Enigma {
   import AnsiUtils._
   import Utils._
   val debugEnabled = false
+  val version = "0.1"
 
   def main(args: Array[String]): Unit =
     run()
@@ -38,6 +39,9 @@ object Enigma {
     terminal.enterRawMode()
     val reader = terminal.reader()
     clrScr()
+
+    print(GREEN)
+    termprint("Welcome to Engigma " + version + "\n\n")
 
     // fixed wheel selection, for now
     val cw1 = CipherWheel1
@@ -68,12 +72,24 @@ object Enigma {
       println(GREEN + k.toChar + WHITE)
       val n = toNum(k)
       val c = fromNum(cwSet.enc(n))
-      println(GREEN + k.toChar + s" ($k, $n)" + WHITE + " -> " + RED + c.toChar + s" ($c)" + WHITE)
+      print(GREEN)
+      termprint("" + k.toChar + s" ($k, $n)")
+      print(WHITE)
+      termprint(" -> ")
+      print(RED + BOLD)
+      termprint("" + c.toChar + s" ($c)" + "\n")
+      print(BOLDR)
       cwSet.showWheels()
-      print("$> ")
+      termprint("$> ")
     }
   }
 
+  def termprint(msg: String, delay: Int = 25) = {
+    msg.foreach { c =>
+      print(c)
+      Thread.sleep(delay)
+    }
+  }
   def debug(msg: String) = if(debugEnabled) {
     print(CYAN)
     println(dim(msg))
@@ -99,6 +115,7 @@ object Utils {
 }
 
 object AnsiUtils {
+  // https://gist.github.com/fnky/458719343aabd01cfb17a3a4f7296797
   def clrScr() = print("\u001b[2J")
   
   val WHITE = "\u001b[37m"
@@ -109,6 +126,8 @@ object AnsiUtils {
 
   val DIM = "\u001b[2m" 
   val DIMR = "\u001b[22m"
+  val BOLD = "\u001b[1m"
+  val BOLDR = "\u001b[22m" 
   def dim(m: String) = DIM + m + DIMR
 }
 
@@ -118,8 +137,10 @@ case class CipherWheels(cws: Seq[CipherWheelAndPos], ukm: CipherWheel) {
   import AnsiUtils._
   private var curCws = scala.collection.mutable.Seq() ++ cws
 
-  println("Cipher wheels set with :")
-  println(cws.zipWithIndex.map((cw, idx) => s"idx: $idx, $cw").mkString("\n"))
+  print(GREEN)
+  termprint("Cipher wheels, initally set as :\n")
+  showWheels()
+  //termprint(cws.zipWithIndex.map((cw, idx) => s"idx: $idx, $cw").mkString("\n") + "\n")
   def enc(p: Int): Int = {
     // forward pass
     val f = curCws.foldLeft(p){ (c, cwp) => 
@@ -146,8 +167,11 @@ case class CipherWheels(cws: Seq[CipherWheelAndPos], ukm: CipherWheel) {
       else false
     })
   }
-  def showWheels() =
-    println(PURPLE + curCws.zipWithIndex.map((cw, i) => s"$i: $cw").mkString("\n") + WHITE)
+  def showWheels() = {
+    print(PURPLE + DIM)
+    termprint(curCws.zipWithIndex.map((cw, i) => s"$i: $cw").mkString("\n") + "\n")
+    print(WHITE + DIMR)
+  }
 }
 
 case class CipherWheelAndPos(cw: CipherWheel, pos: Int) {
@@ -166,12 +190,12 @@ case class CipherWheelAndPos(cw: CipherWheel, pos: Int) {
     mod(cw.bck(mod(p+pos, wheelSize)) - pos, wheelSize)
 
   override def toString() = {
-    val name = cw.getClass.getName
-    s"Wheel: $name at pos: $pos"
+    s"Wheel: ${cw.name} at pos: $pos"
   }
 }
 
 trait CipherWheel {
+  def name: String
   def fwd(p: Int): Int // forward pass through wheels before reflection
   def bck(p: Int): Int // backwards pass through wheels after reflection
 }
@@ -183,10 +207,12 @@ trait ShiftWheel {
 }
 
 object CipherWheelTest1 extends CipherWheel with ShiftWheel {
+  val name = "test forward shift wheel"
   val shift = 1
 }
 
 object CipherWheelTest2 extends CipherWheel with ShiftWheel {
+  val name = "test backward shift wheel"
   val shift = -1
 }
 
@@ -221,29 +247,37 @@ trait CipherWheelRing extends CipherWheel {
 // Note: for mil enigma the eentry disc (Eintrittswalze (ETW))
 //   this is 1:1 direct from plugboard to 1st rotor disc    
 object CipherWheel1 extends CipherWheelRing {
+  val name = "Enigma wheel 1"
   lazy val lookup = "EKMFLGDQVZNTOWYHXUSPAIBRCJ"
 }
 object CipherWheel2 extends CipherWheelRing {
+  val name = "Enigma wheel 2"
   lazy val lookup = "AJDKSIRUXBLHWTMCQGZNPYFVOE"
 }
 object CipherWheel3 extends CipherWheelRing {
+  val name = "Enigma wheel 3"
   lazy val lookup = "BDFHJLCPRTXVZNYEIWGAKMUSQO"
 }
 // extra wheels issued
 object CipherWheel4 extends CipherWheelRing {
+  val name = "Enigma wheel 4"
   lazy val lookup = "ESOVPZJAYQUIRHXLNFTGKDCMWB"
 }
 object CipherWheel5 extends CipherWheelRing {
+  val name = "Enigma wheel 5"
   lazy val lookup = "VZBRGITYUPSDNHLXAWMJQOFECK"
 }
 // Reflectors aka Umkehrwalze (UKW)
 //   these never move or rotate
 object CipherWheelUkmA extends CipherWheelRing {
+  val name = "Enigma UKM A"
   lazy val lookup = "EJMZALYXVBWFCRQUONTSPIKHGD"
 }
 object CipherWheelUkmB extends CipherWheelRing {
+  val name = "Enigma UKM B"
   lazy val lookup = "YRUHQSLDPXNGOKMIEBFZCWVJAT"
 }
 object CipherWheelUkmC extends CipherWheelRing {
+  val name = "Enigma UKM C"
   lazy val lookup = "YRUHQSLDPXNGOKMIEBFZCWVJAT"
 }
