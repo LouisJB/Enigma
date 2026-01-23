@@ -1,4 +1,4 @@
-val scalaVer = "3.7.4"
+val scalaVer = "3.8.1"
 
 lazy val root = project
   .in(file("."))
