@@ -1,6 +1,9 @@
+import Audio.{AudioSynth, WaveGen}
+
 import math._
 import util._
 import org.jline.terminal.TerminalBuilder
+import scala.annotation.tailrec
 
 
 /**
@@ -30,6 +33,9 @@ object Enigma {
   val debugEnabled = false
   val version = "0.1"
 
+  val defaultSampleRate = 44100
+  val defaultBitDepth = 8
+
   def main(args: Array[String]): Unit =
     run()
   
@@ -41,55 +47,81 @@ object Enigma {
     clrScr()
 
     print(GREEN)
-    termprint("Welcome to Engigma " + version + "\n\n")
 
-    // fixed wheel selection, for now
-    val cw1 = CipherWheel1
-    val cw2 = CipherWheel2
-    val cw3 = CipherWheel3
-    val cwSet = CipherWheels(
-      Seq( // the selected wheelset
-        CipherWheelAndPos(cw1, 0),
-        CipherWheelAndPos(cw2, 0),
-        CipherWheelAndPos(cw3, 0)
-      ),
-      CipherWheelUkmA // the reflector
-    )
+    AudioSynth.withAudioSynth(defaultSampleRate, defaultBitDepth) { audioSynth =>
+      import audioSynth._
+    
+      // output in an old slow char printer mode with sound  
+      def termPrint(msg: String, delay: Int = 50): Unit = {
+        msg.foreach { c =>
+          print(c)
+          audioSynth.blip(800, 400, 1, 32)
+          Thread.sleep(max(delay-32, 10))
+        }
+      }
+    
+      termPrint("Welcome to Engigma " + version + "\n\n")
 
-    def readKey(): Int = reader.read() match {
-      case p if p == 27 =>
-        println("Exiting on " + p)
-        System.exit(0)
-        0
-      case p if (p >= 'a' && p <= 'z') || (p >= 'A' && p <= 'Z') =>
-        p.toChar.toUpper
-      case _ => readKey()
-    }
+      // fixed wheel selection, for now
+      val cw1 = CipherWheel1
+      val cw2 = CipherWheel2
+      val cw3 = CipherWheel3
+      val cwSet = CipherWheels(
+        Seq( // the selected wheelset
+          CipherWheelAndPos(cw1, 0),
+          CipherWheelAndPos(cw2, 0),
+          CipherWheelAndPos(cw3, 0)
+        ),
+        CipherWheelUkmA, // the reflector
+        (msg: String) => termPrint(msg)
+      )
 
-    // loop until exit detected, encrypt each key as it is typed
-    while(true) {
-      val k = readKey()
-      println(GREEN + k.toChar + WHITE)
-      val n = toNum(k)
-      val c = fromNum(cwSet.enc(n))
-      print(GREEN)
-      termprint("" + k.toChar + s" ($k, $n)")
-      print(WHITE)
-      termprint(" -> ")
-      print(RED + BOLD)
-      termprint("" + c.toChar + s" ($c)" + "\n")
-      print(BOLDR)
-      cwSet.showWheels()
-      termprint("$> ")
+      @tailrec
+      def readKey(): Int = reader.read() match {
+        case p if p == 27 =>
+          println("Exiting on " + p)
+          System.exit(0)
+          0
+        case p if (p == ' ' || p == '[') =>
+          p.toChar
+        case p if (p >= 'a' && p <= 'z') || (p >= 'A' && p <= 'Z') =>
+          p.toChar.toUpper
+        case _ => readKey()
+      }
+
+      var msg = ""
+      // loop until exit detected, encrypt each key as it is typed
+      while(true) {
+        val k = readKey()
+        if (k == '[') {
+          println("Resetting wheels and cipher message")
+          cwSet.reset()
+          msg = ""
+          Thread.sleep(2000)
+          clrScr()
+          println("Reset")
+        } else if (k == ' ')
+          msg = msg + " "
+        else {
+          println(GREEN + k.toChar + WHITE)
+          val n = toNum(k)
+          val c = fromNum(cwSet.enc(n))
+          msg = msg + c.toChar
+          print(GREEN)
+          termPrint("" + k.toChar + s" ($k, $n)")
+          print(WHITE)
+          termPrint(" -> ")
+          print(RED + BOLD)
+          termPrint("" + c.toChar + s" ($c)" + "\n")
+          print(BOLDR)
+          cwSet.showWheels()
+          termPrint(s"Cipher Message: $msg\n")
+          termPrint("$> ")
+        }
+      }
     }
   }
 
-  def termprint(msg: String, delay: Int = 25) = {
-    msg.foreach { c =>
-      print(c)
-      Thread.sleep(delay)
-    }
-  }
   def debug(msg: String) = if(debugEnabled) {
     print(CYAN)
     println(dim(msg))
@@ -131,14 +163,14 @@ object AnsiUtils {
   def dim(m: String) = DIM + m + DIMR
 }
 
-case class CipherWheels(cws: Seq[CipherWheelAndPos], ukm: CipherWheel) {
+case class CipherWheels(cws: Seq[CipherWheelAndPos], ukm: CipherWheel, termPrint: String => Unit) {
   import Enigma._
   import Utils._
   import AnsiUtils._
   private var curCws = scala.collection.mutable.Seq() ++ cws
 
   print(GREEN)
-  termprint("Cipher wheels, initally set as :\n")
+  termPrint("Cipher wheels, initally set as :\n")
   showWheels()
   //termprint(cws.zipWithIndex.map((cw, idx) => s"idx: $idx, $cw").mkString("\n") + "\n")
   def enc(p: Int): Int = {
@@ -169,9 +201,10 @@ case class CipherWheels(cws: Seq[CipherWheelAndPos], ukm: CipherWheel) {
   }
   def showWheels() = {
     print(PURPLE + DIM)
-    termprint(curCws.zipWithIndex.map((cw, i) => s"$i: $cw").mkString("\n") + "\n")
+    termPrint(curCws.zipWithIndex.map((cw, i) => s"$i: $cw").mkString("\n") + "\n")
     print(WHITE + DIMR)
   }
+  def reset() = curCws = curCws.map(_.reset)
 }
 
 case class CipherWheelAndPos(cw: CipherWheel, pos: Int) {
@@ -182,6 +215,9 @@ case class CipherWheelAndPos(cw: CipherWheel, pos: Int) {
   // not this only rotates the last wheel and does not propogate to the others, todo - fixme  
   def inc: CipherWheelAndPos =
     this.copy(cw, (pos + 1) % wheelSize)
+  
+  def reset: CipherWheelAndPos =
+    this.copy(cw, 0)
   
   def fwd(p: Int) =
     mod(cw.fwd(mod(p+pos, wheelSize)) - pos, wheelSize)
