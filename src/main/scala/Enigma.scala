@@ -52,15 +52,17 @@ object Enigma {
       import audioSynth._
     
       // output in an old slow char printer mode with sound  
-      def termPrint(msg: String, delay: Int = 50): Unit = {
+      def termPrint(msg: String, mute: Boolean = false, delay: Int = 50): Unit = {
         msg.foreach { c =>
           print(c)
-          audioSynth.blip(800, 400, 1, 32)
+          if (!mute)
+            audioSynth.blip(800, 400, 1, 32)
           Thread.sleep(max(delay-32, 10))
         }
       }
     
       termPrint("Welcome to Engigma " + version + "\n\n")
+      termPrint("Use space key to separate words as normal. Use [ to reset the wheels")
 
       // fixed wheel selection, for now
       val cw1 = CipherWheel1
@@ -201,7 +203,8 @@ case class CipherWheels(cws: Seq[CipherWheelAndPos], ukm: CipherWheel, termPrint
   }
   def showWheels() = {
     print(PURPLE + DIM)
-    termPrint(curCws.zipWithIndex.map((cw, i) => s"$i: $cw").mkString("\n") + "\n")
+    val msg = curCws.zipWithIndex.map((cw, i) => s"$i: $cw").mkString("\n") + "\n"
+    debug(msg)
     print(WHITE + DIMR)
   }
   def reset() = curCws = curCws.map(_.reset)
